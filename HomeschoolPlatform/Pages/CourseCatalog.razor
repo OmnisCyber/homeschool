@@ -1,0 +1,67 @@
+@page "/catalog"
+@inject CourseService CourseService
+@inject StudentService StudentService
+@inject NavigationManager Nav
+
+<PageTitle>Course Catalog - Ancient Wisdom Academy</PageTitle>
+
+<div class="page-header">
+    <h1>📚 Course Catalog</h1>
+    @if (StudentService.CurrentStudent != null)
+    {
+        <p>Courses for <strong>@StudentService.CurrentStudent.Name</strong>, Grade @StudentService.CurrentStudent.Grade</p>
+    }
+</div>
+
+<div class="filter-bar">
+    @foreach (var cat in _categories)
+    {
+        <button class="filter-btn @(_activeCategory == cat ? "active" : "")" @onclick="() => _activeCategory = cat">@cat</button>
+    }
+</div>
+
+<div class="courses-grid">
+    @foreach (var course in FilteredCourses)
+    {
+        <div class="course-card" @onclick="() => GoToCourse(course.Id)">
+            <div class="course-emoji">@course.IconEmoji</div>
+            <div class="course-track-badge @course.Track.ToLower()">@course.Track</div>
+            <h3 class="course-title">@course.Title</h3>
+            <p class="course-desc">@course.Description[..Math.Min(120, course.Description.Length)]...</p>
+            <div class="course-meta">
+                <span>📗 Grades @course.MinGrade-@course.MaxGrade</span>
+                <span>📝 @course.Lessons.Count lessons</span>
+            </div>
+            @if (!string.IsNullOrEmpty(course.AlternativeCourseId))
+            {
+                var alt = CourseService.GetCourse(course.AlternativeCourseId);
+                if (alt != null)
+                {
+                    <div class="alt-course">↔ Alternative: @alt.Title</div>
+                }
+            }
+            <button class="btn btn-primary btn-sm">Start Course →</button>
+        </div>
+    }
+</div>
+
+@code {
+    private string _activeCategory = "All";
+    private readonly string[] _categories = { "All", "Humanities", "Science", "Computing", "Test Prep" };
+
+    private List<Course> FilteredCourses => _activeCategory == "All"
+        ? CourseService.GetCoursesForGrade(StudentService.CurrentStudent?.Grade ?? 3)
+        : CourseService.GetCoursesForGrade(StudentService.CurrentStudent?.Grade ?? 3)
+              .Where(c => c.Category == _activeCategory).ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!StudentService.IsLoggedIn)
+        {
+            await StudentService.LoadStudentAsync();
+            if (!StudentService.IsLoggedIn) Nav.NavigateTo("/");
+        }
+    }
+
+    private void GoToCourse(string id) => Nav.NavigateTo($"/course/{id}");
+}

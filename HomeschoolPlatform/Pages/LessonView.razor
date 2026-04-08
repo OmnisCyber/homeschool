@@ -1,0 +1,143 @@
+@page "/lesson/{CourseId}/{LessonId}"
+@inject CourseService CourseService
+@inject StudentService StudentService
+@inject ProgressService ProgressService
+@inject NavigationManager Nav
+
+<PageTitle>@(_lesson?.Title ?? "Lesson") - Ancient Wisdom Academy</PageTitle>
+
+@if (_lesson == null)
+{
+    <p>Lesson not found. <a href="/catalog">Back to catalog</a></p>
+}
+else
+{
+    <div class="lesson-header">
+        <a href="/course/@CourseId" class="back-link">← Back to Course</a>
+        <h1>@_lesson.Title</h1>
+        <span class="lesson-type-badge">@_lesson.Type</span>
+    </div>
+
+    <div class="lesson-body">
+        <div class="lesson-content">
+            @foreach (var para in _lesson.Content.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                <p>@para</p>
+            }
+        </div>
+
+        @if (_lesson.FlashCards.Any())
+        {
+            <div class="flashcard-section">
+                <h3>🗂️ Vocabulary Flashcards</h3>
+                <p>Click a card to flip it!</p>
+                <div class="flashcard-grid">
+                    @foreach (var card in _lesson.FlashCards)
+                    {
+                        var cardId = card.Term;
+                        var flipped = _flipped.Contains(cardId);
+                        <div class="flashcard @(flipped ? "flipped" : "")" @onclick="() => ToggleCard(cardId)">
+                            @if (!flipped)
+                            {
+                                <div class="fc-front"><strong>@card.Term</strong></div>
+                            }
+                            else
+                            {
+                                <div class="fc-back">@card.Definition</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(_lesson.ActivityPrompt))
+        {
+            <div class="activity-box">
+                <h3>✏️ Activity: Try It!</h3>
+                <p>@_lesson.ActivityPrompt</p>
+            </div>
+        }
+
+        @if (_lesson.Vocabulary.Any())
+        {
+            <div class="vocab-list">
+                <h3>📖 Key Vocabulary</h3>
+                <div class="vocab-chips">
+                    @foreach (var v in _lesson.Vocabulary)
+                    {
+                        <span class="vocab-chip">@v</span>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="lesson-nav">
+            @if (_prevLesson != null)
+            {
+                <button class="btn btn-secondary" @onclick="GoPrev">← @_prevLesson.Title</button>
+            }
+            else { <span></span> }
+
+            @if (!_completed)
+            {
+                <button class="btn btn-success" @onclick="MarkComplete">✅ Mark Complete (+10 pts)</button>
+            }
+            else
+            {
+                <span class="complete-msg">✅ Lesson Completed!</span>
+            }
+
+            @if (_nextLesson != null)
+            {
+                <button class="btn btn-primary" @onclick="GoNext">@_nextLesson.Title →</button>
+            }
+            else
+            {
+                <button class="btn btn-primary" @onclick="GoToQuiz">Take Quiz 🎯</button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string CourseId { get; set; } = "";
+    [Parameter] public string LessonId { get; set; } = "";
+    private Course? _course;
+    private Lesson? _lesson;
+    private Lesson? _prevLesson, _nextLesson;
+    private bool _completed;
+    private HashSet<string> _flipped = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!StudentService.IsLoggedIn) await StudentService.LoadStudentAsync();
+        _course = CourseService.GetCourse(CourseId);
+        if (_course != null)
+        {
+            var idx = _course.Lessons.FindIndex(l => l.Id == LessonId);
+            if (idx >= 0)
+            {
+                _lesson = _course.Lessons[idx];
+                _prevLesson = idx > 0 ? _course.Lessons[idx - 1] : null;
+                _nextLesson = idx < _course.Lessons.Count - 1 ? _course.Lessons[idx + 1] : null;
+            }
+        }
+        _completed = StudentService.CurrentStudent?.CompletedLessons.Contains(LessonId) ?? false;
+    }
+
+    private void ToggleCard(string id)
+    {
+        if (!_flipped.Remove(id)) _flipped.Add(id);
+    }
+
+    private async Task MarkComplete()
+    {
+        await ProgressService.CompleteLesson(CourseId, LessonId);
+        _completed = true;
+    }
+
+    private void GoPrev() => Nav.NavigateTo($"/lesson/{CourseId}/{_prevLesson!.Id}");
+    private void GoNext() => Nav.NavigateTo($"/lesson/{CourseId}/{_nextLesson!.Id}");
+    private void GoToQuiz() => Nav.NavigateTo($"/quiz/{CourseId}");
+}

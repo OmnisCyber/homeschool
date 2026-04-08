@@ -1,0 +1,96 @@
+@page "/course/{CourseId}"
+@inject CourseService CourseService
+@inject StudentService StudentService
+@inject ProgressService ProgressService
+@inject NavigationManager Nav
+
+<PageTitle>@(_course?.Title ?? "Course") - Ancient Wisdom Academy</PageTitle>
+
+@if (_course == null)
+{
+    <p>Course not found. <a href="/catalog">Back to catalog</a></p>
+}
+else
+{
+    <div class="course-detail-header" style="background: var(--gradient-@_course.Theme, var(--gradient-default));">
+        <a href="/catalog" class="back-link">← Back to Catalog</a>
+        <div class="course-detail-emoji">@_course.IconEmoji</div>
+        <h1>@_course.Title</h1>
+        <p>@_course.Description</p>
+        <div class="course-badges">
+            <span class="badge">📗 Grades @_course.MinGrade-@_course.MaxGrade</span>
+            <span class="badge">📚 @_course.Lessons.Count Lessons</span>
+            <span class="badge">🏷️ @_course.Category</span>
+        </div>
+    </div>
+
+    <div class="course-detail-body">
+        <div class="lessons-section">
+            <h2>Lessons</h2>
+            @for (int i = 0; i < _course.Lessons.Count; i++)
+            {
+                var lesson = _course.Lessons[i];
+                var completed = StudentService.CurrentStudent?.CompletedLessons.Contains(lesson.Id) ?? false;
+                <div class="lesson-row @(completed ? "completed" : "")">
+                    <span class="lesson-num">@(i+1)</span>
+                    <div class="lesson-info">
+                        <strong>@lesson.Title</strong>
+                        <span class="lesson-type">@lesson.Type</span>
+                    </div>
+                    @if (completed)
+                    {
+                        <span class="checkmark">✅</span>
+                    }
+                    <button class="btn btn-primary btn-sm" @onclick="() => GoToLesson(lesson.Id)">
+                        @(completed ? "Review" : "Start") →
+                    </button>
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(_course.MontessoriActivity))
+        {
+            <div class="montessori-box">
+                <h3>🖐️ Try It Yourself! (Montessori Activity)</h3>
+                <p>@_course.MontessoriActivity</p>
+            </div>
+        }
+
+        @if (_course.FinalQuiz != null)
+        {
+            <div class="quiz-cta">
+                <h3>🎯 Final Quiz</h3>
+                <p>Ready to test your knowledge? Take the @_course.Lessons.Count-lesson quiz!</p>
+                <button class="btn btn-primary" @onclick="GoToQuiz">Take the Quiz →</button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(_course.AlternativeCourseId))
+        {
+            var alt = CourseService.GetCourse(_course.AlternativeCourseId);
+            if (alt != null)
+            {
+                <div class="alt-course-box">
+                    <h3>↔ Alternative Path</h3>
+                    <p>Prefer a different approach? Try <strong>@alt.Title</strong> for a complementary perspective.</p>
+                    <button class="btn btn-secondary" @onclick="() => GoToAlt(alt.Id)">Explore @alt.Title →</button>
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string CourseId { get; set; } = "";
+    private Course? _course;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!StudentService.IsLoggedIn) await StudentService.LoadStudentAsync();
+        _course = CourseService.GetCourse(CourseId);
+    }
+
+    private void GoToLesson(string lessonId) => Nav.NavigateTo($"/lesson/{CourseId}/{lessonId}");
+    private void GoToQuiz() => Nav.NavigateTo("/quiz/" + CourseId);
+    private void GoToAlt(string id) => Nav.NavigateTo("/course/" + id);
+}

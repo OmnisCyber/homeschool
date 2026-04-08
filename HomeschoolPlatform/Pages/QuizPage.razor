@@ -1,0 +1,111 @@
+@page "/quiz/{CourseId}"
+@inject CourseService CourseService
+@inject StudentService StudentService
+@inject ProgressService ProgressService
+@inject NavigationManager Nav
+
+<PageTitle>Quiz - Ancient Wisdom Academy</PageTitle>
+
+@if (_quiz == null)
+{
+    <p>Quiz not found. <a href="/catalog">Back to catalog</a></p>
+}
+else if (_finished)
+{
+    <div class="quiz-results">
+        <div class="result-emoji">@ResultEmoji</div>
+        <h1>Quiz Complete!</h1>
+        <div class="score-display">@_score / @_quiz.Questions.Count</div>
+        <p>@ResultMessage</p>
+        <div class="answer-review">
+            <h3>Answer Review</h3>
+            @for (int i = 0; i < _quiz.Questions.Count; i++)
+            {
+                var q = _quiz.Questions[i];
+                var chosen = _answers[i];
+                var correct = chosen == q.CorrectIndex;
+                <div class="review-item @(correct ? "correct" : "incorrect")">
+                    <p><strong>@(i+1). @q.Question</strong></p>
+                    <p>Your answer: @q.Choices[chosen] @(correct ? "✅" : "❌")</p>
+                    @if (!correct) { <p>Correct: @q.Choices[q.CorrectIndex]</p> }
+                    <p class="explanation"><em>@q.Explanation</em></p>
+                </div>
+            }
+        </div>
+        <div class="result-actions">
+            <button class="btn btn-primary" @onclick="BackToCourse">Back to Course</button>
+            <button class="btn btn-secondary" @onclick="MoreCourses">More Courses</button>
+        </div>
+    </div>
+}
+else
+{
+    var q = _quiz.Questions[_current];
+    <div class="quiz-container">
+        <div class="quiz-progress-bar">
+            <div class="quiz-progress-fill" style="width: @((_current * 100) / _quiz.Questions.Count)%"></div>
+        </div>
+        <div class="quiz-header">
+            <span>Question @(_current+1) of @_quiz.Questions.Count</span>
+            <a href="/course/@CourseId" class="back-link">Exit Quiz</a>
+        </div>
+        <div class="question-card">
+            <h2>@q.Question</h2>
+            <div class="choices">
+                @for (int i = 0; i < q.Choices.Count; i++)
+                {
+                    var idx = i;
+                    var selected = _answers[_current] == idx;
+                    <button class="choice-btn @(selected ? "selected" : "")" @onclick="() => SelectAnswer(idx)">
+                        <span class="choice-letter">@((char)('A'+idx))</span>
+                        @q.Choices[idx]
+                    </button>
+                }
+            </div>
+            <button class="btn btn-primary" disabled="@(_answers[_current] < 0)" @onclick="NextQuestion">
+                @(_current == _quiz.Questions.Count - 1 ? "Finish Quiz" : "Next Question") →
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string CourseId { get; set; } = "";
+    private Quiz? _quiz;
+    private int _current = 0;
+    private int[] _answers = Array.Empty<int>();
+    private bool _finished;
+    private int _score;
+
+    private string ResultEmoji => _score >= (int)(_quiz!.Questions.Count * 0.8) ? "��" :
+                                  _score >= (int)(_quiz!.Questions.Count * 0.6) ? "⭐" : "📚";
+    private string ResultMessage => _score == _quiz!.Questions.Count ? "Perfect score! The Oracle is pleased!" :
+                                    _score >= (int)(_quiz!.Questions.Count * 0.8) ? "Excellent work, young scholar!" :
+                                    _score >= (int)(_quiz!.Questions.Count * 0.6) ? "Good effort! Review the lessons and try again." :
+                                    "Keep studying! The path to wisdom requires practice.";
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!StudentService.IsLoggedIn) await StudentService.LoadStudentAsync();
+        var course = CourseService.GetCourse(CourseId);
+        _quiz = course?.FinalQuiz;
+        if (_quiz != null) _answers = Enumerable.Repeat(-1, _quiz.Questions.Count).ToArray();
+    }
+
+    private void SelectAnswer(int idx) => _answers[_current] = idx;
+
+    private void BackToCourse() => Nav.NavigateTo("/course/" + CourseId);
+    private void MoreCourses() => Nav.NavigateTo("/catalog");
+
+    private async Task NextQuestion()
+    {
+        if (_current < _quiz!.Questions.Count - 1) { _current++; }
+        else
+        {
+            _score = _answers.Select((a, i) => a == _quiz.Questions[i].CorrectIndex ? 1 : 0).Sum();
+            _finished = true;
+            if (_score >= (int)(_quiz.Questions.Count * 0.6))
+                await ProgressService.CompleteCourse(CourseId);
+        }
+    }
+}

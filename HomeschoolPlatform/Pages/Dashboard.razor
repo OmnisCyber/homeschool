@@ -1,0 +1,103 @@
+@page "/dashboard"
+@inject StudentService StudentService
+@inject ProgressService ProgressService
+@inject CourseService CourseService
+@inject NavigationManager Nav
+
+<PageTitle>My Dashboard - Ancient Wisdom Academy</PageTitle>
+
+@if (StudentService.CurrentStudent == null)
+{
+    <p>Please <a href="/">log in</a> first.</p>
+}
+else
+{
+    var s = StudentService.CurrentStudent;
+    <div class="dashboard-header">
+        <h1>🏛️ @s.Name's Learning Dashboard</h1>
+        <p>Grade @s.Grade · @s.TotalPoints points earned</p>
+    </div>
+
+    <div class="dashboard-stats">
+        <div class="stat-card">
+            <div class="stat-num">@s.CompletedLessons.Count</div>
+            <div class="stat-label">Lessons Completed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-num">@s.CompletedCourses.Count</div>
+            <div class="stat-label">Courses Completed</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-num">@s.TotalPoints</div>
+            <div class="stat-label">Total Points</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-num">@s.Achievements.Count</div>
+            <div class="stat-label">Achievements</div>
+        </div>
+    </div>
+
+    @if (s.Achievements.Any())
+    {
+        <div class="achievements-section">
+            <h2>🏆 Achievements</h2>
+            <div class="achievements-grid">
+                @foreach (var badge in s.Achievements)
+                {
+                    <div class="achievement-badge">@badge</div>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="progress-section">
+        <h2>📚 Course Progress</h2>
+        @foreach (var course in CourseService.GetAllCourses())
+        {
+            var lessonsCompleted = _progress?.CourseProgress.GetValueOrDefault(course.Id, 0) ?? 0;
+            var total = course.Lessons.Count;
+            var pct = total > 0 ? (lessonsCompleted * 100) / total : 0;
+            var done = s.CompletedCourses.Contains(course.Id);
+            <div class="progress-row" onclick="">
+                <span class="prog-emoji">@course.IconEmoji</span>
+                <div class="prog-info">
+                    <strong>@course.Title</strong>
+                    <span>@lessonsCompleted / @total lessons</span>
+                </div>
+                <div class="prog-bar-wrap">
+                    <div class="prog-bar">
+                        <div class="prog-fill" style="width:@pct%"></div>
+                    </div>
+                    <span class="prog-pct">@pct%</span>
+                </div>
+                @if (done) { <span class="done-badge">✅ Done</span> }
+            </div>
+        }
+    </div>
+
+    <div class="encouragement">
+        <p>@EncouragementMessage</p>
+    </div>
+}
+
+@code {
+    private Progress? _progress;
+
+    private string EncouragementMessage => StudentService.CurrentStudent?.TotalPoints switch
+    {
+        0 => "⚡ Your quest begins! Choose a course and start earning points.",
+        < 50 => "🌱 You've taken your first steps on the path of wisdom!",
+        < 200 => "🦅 Like Odin's ravens, your knowledge spreads wide!",
+        < 500 => "🏛️ The Oracle of Delphi would be proud of your progress!",
+        _ => "🌟 You walk among the great scholars of the ancient world!"
+    };
+
+    private void GoCourse(string id) => Nav.NavigateTo("/course/" + id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!StudentService.IsLoggedIn) await StudentService.LoadStudentAsync();
+        if (!StudentService.IsLoggedIn) { Nav.NavigateTo("/"); return; }
+        _progress = await ProgressService.GetProgressAsync();
+    }
+}
